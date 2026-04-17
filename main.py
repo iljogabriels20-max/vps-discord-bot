@@ -14,7 +14,7 @@ def home():
     return "🚀 VPS Manager Bot is Online! Koppel deze URL aan UptimeRobot."
 
 def run():
-    # Deze regel zorgt dat hij op Render EN GitHub werkt
+    # Werkt op zowel GitHub als Render
     port = int(os.environ.get("PORT", 8080))
     app.run(host='0.0.0.0', port=port)
 
@@ -24,7 +24,8 @@ def keep_alive():
     t.start()
 
 # --- 2. BOT CONFIGURATIE ---
-TOKEN = "MTQ5NDc3Nzc3NTk3Mjk0NTk0MA.GmDcQQ.u2HHYFwTQucdCTJKFLuzvThGmpO-CMLjUYiuk4"
+# We halen het token nu veilig op uit de systeeminstellingen
+TOKEN = os.environ.get("DISCORD_TOKEN")
 OWNER_ID = 1368587384001789962
 
 intents = discord.Intents.all()
@@ -33,11 +34,10 @@ bot = commands.Bot(command_prefix="!", intents=intents)
 # --- 3. VPS FUNCTIES (TMATE) ---
 async def create_vps_session():
     try:
-        # Ruim oude sessies op
         subprocess.run("pkill -9 tmate || true", shell=True)
         await asyncio.sleep(1)
         
-        # Start tmate (werkt alleen op systemen met sudo/tmate rechten zoals GitHub)
+        # Start tmate sessie
         subprocess.run("tmate -S /tmp/tmate.sock new-session -d 'bash'", shell=True)
         await asyncio.sleep(2)
         subprocess.run("tmate -S /tmp/tmate.sock wait-for-connection", shell=True)
@@ -55,7 +55,7 @@ async def on_ready():
     print(f"--- BOT STATUS ---")
     print(f"✅ Ingelogd als: {bot.user}")
     
-    # Probeer tmate te installeren (werkt op GitHub Codespaces)
+    # Installeer tmate (alleen op systemen met sudo rechten)
     print("📦 Systeem checken...")
     subprocess.run("sudo apt-get update && sudo apt-get install -y tmate || echo 'Tmate installatie overgeslagen'", shell=True)
     print("🚀 Bot is klaar voor gebruik!")
@@ -72,24 +72,27 @@ async def vps_create(ctx, target: discord.User):
     if web_url:
         embed = discord.Embed(
             title="🏴‍☠️ Jouw Ubuntu VPS is klaar!",
-            description="Je hebt nu toegang tot een privé terminal.",
+            description="Je hebt nu toegang tot een privé terminal op GitHub resources.",
             color=0x2ecc71
         )
         embed.add_field(name="🌐 Web Terminal Link", value=f"[KLIK HIER OM TE OPENEN]({web_url})", inline=False)
-        embed.set_footer(text="Let op: De VPS stopt als de bot offline gaat.")
+        embed.set_footer(text="De VPS stopt als de bot offline gaat.")
 
         try:
             await target.send(embed=embed)
             await status.edit(content=f"✅ **Succes!** De link is gestuurd naar {target.mention}.")
         except:
-            await status.edit(content=f"⚠️ Kon geen DM sturen. Link: {web_url}")
+            await status.edit(content=f"⚠️ Kon geen DM sturen naar {target.mention}. Link: {web_url}")
     else:
-        await status.edit(content="❌ Dit systeem ondersteunt geen VPS creatie (tmate error).")
+        await status.edit(content="❌ Er ging iets mis. Mogelijk ondersteunt de host geen tmate.")
 
 # --- 5. START ---
 if __name__ == "__main__":
-    keep_alive()
-    try:
-        bot.run(TOKEN)
-    except Exception as e:
-        print(f"Startfout: {e}")
+    if not TOKEN:
+        print("❌ FOUT: Geen DISCORD_TOKEN gevonden in de environment variables!")
+    else:
+        keep_alive()
+        try:
+            bot.run(TOKEN)
+        except Exception as e:
+            print(f"Startfout: {e}")
